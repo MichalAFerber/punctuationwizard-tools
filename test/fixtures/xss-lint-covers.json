@@ -1,0 +1,4 @@
+{
+  "covers": ["features/_editor.js", "features/symbols.js"],
+  "why": "The two modules that build DOM: the shared tool shell (_editor.js), which assigns innerHTML and creates the toolbar, option, and dialog elements, and the Symbol Copy panel (symbols.js), which renders its symbol grid. Counted 2026-12-15 on innerHTML, insertAdjacentHTML, outerHTML, and createElement: they are the only two of this repo's nine product files that carry any markup construct (9 and 5 lines); tools.js and the other six features score zero."
+}
