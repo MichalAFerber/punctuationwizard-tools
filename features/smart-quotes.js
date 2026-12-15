@@ -12,12 +12,12 @@ function straightToSmart(s) {
     // decade abbreviations: '90s → ’90s
     .replace(/'(?=\d0s\b)/g, '’')
     // clipped words that START with an apostrophe, not an opening quote
-    .replace(/(^|[\s(\[{])'(?=(?:tis|twas|til|till|em|cause|bout|round|n)\b)/gi, '$1’')
+    .replace(/(^|[\s([{])'(?=(?:tis|twas|til|till|em|cause|bout|round|n)\b)/gi, '$1’')
     // doubles: opening after start/space/opening bracket/opening single
-    .replace(/(^|[\s(\[{'‘])"/g, '$1“')
+    .replace(/(^|[\s([{'‘])"/g, '$1“')
     .replace(/"/g, '”')
     // singles: opening after start/space/opening bracket/opening double
-    .replace(/(^|[\s(\[{"“])'/g, '$1‘')
+    .replace(/(^|[\s([{"“])'/g, '$1‘')
     .replace(/'/g, '’');
 }
 
@@ -67,7 +67,7 @@ export const transforms = {
     norm(s)
       .replace(/(?<=\p{L})'(?=\p{L})/gu, '’')
       .replace(/'(?=\d0s\b)/g, '’')
-      .replace(/(^|[\s(\[{])'(?=(?:tis|twas|til|till|em|cause|bout|round|n)\b)/gi, '$1’')
+      .replace(/(^|[\s([{])'(?=(?:tis|twas|til|till|em|cause|bout|round|n)\b)/gi, '$1’')
       .replace(/(?<=s)'(?=\s|$|[,.;:!?)\]])/g, '’'),
 
   // 5'10" → 5′10″ (feet/inches, minutes/seconds).

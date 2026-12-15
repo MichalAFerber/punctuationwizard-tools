@@ -1,0 +1,203 @@
+# TGWAB CI, library and extension shape—DEV-STANDARDS §15.
+#
+# Place at:  .github/workflows/ci.yml
+#
+# WHEN TO USE THIS INSTEAD OF templates/ci.yml. The site template gates a BUILD:
+# it runs `npm run build`, scans `dist/` for eval and for mailto:, and drives a
+# Playwright harness under the real _headers CSP. A package that ships its source
+# has no dist/, no CSP and no pages, so every one of those steps either fails or
+# passes vacuously. This template is the same contract with the build-shaped
+# gates removed—not a weaker one.
+#
+# Use it for: tool/feature packages consumed by a site (textwizard-tools,
+# punctuationwizard-tools, markdownwizard-tools) and browser extensions whose
+# "build" is a store zip rather than a site.
+# Use templates/ci.yml for: anything that produces a deployable dist/.
+#
+# The job is named `ci` because templates/ruleset-main.json requires the
+# status-check context "ci" (§4). Rename one and you MUST rename both, or merges
+# block forever. A repo whose existing job is named something else must change
+# the ruleset in the SAME change, or the required check never reports.
+#
+# PULL REQUESTS ONLY, plus the docs-only skip step: the same triggers and the
+# same pattern as templates/ci.yml, whose header gives the measurement and the
+# strict-check precondition. check-template-parity.sh holds the three equal.
+#
+# Action SHAs are pinned per §15—a tag is mutable, a SHA is not. Re-resolve
+# before first use:
+#   gh api repos/actions/checkout/git/refs/tags/v7.0.1 --jq .object.sha
+
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+  # DEVIATION FROM THE TEMPLATE, by the rule the template states. This repo's
+  # ruleset ("main: PR-only") requires no status check, strict or otherwise, so
+  # a PR run can predate main and the push run is the only test of the tree
+  # main became (DS §15, "Workflows"). Drop this trigger in the same change
+  # that makes `ci` a strict required check.
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:                                   # job name == the required status-check context
+    runs-on: ubuntu-latest
+    # The same value as templates/ci.yml, chosen against the measurement recorded
+    # there. Keep them equal: this comment used to argue for 10 by contrast with
+    # ci.yml's 15, which made it a claim about a second file that went wrong the
+    # moment that file moved.
+    #
+    # A warm run here is 12–15s. The headroom is not for the suite, it is for a
+    # cold npm cache—this template's own first adopter, bookmarkwizard-extension,
+    # spent 301s in `npm ci` on one successful run of four.
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    # A repo that genuinely cannot run one of the gates below uncomments the
+    # matching line and names the REASON—the MUSTER_OPT_OUT=1 pattern. The step
+    # prints it as a run annotation, so the reason travels with every run instead
+    # of living in someone's memory. "Not adopted yet" is not a reason.
+    # env:
+    #   LINT_OPT_OUT: "…"
+    #   TEST_OPT_OUT: "…"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2                # the merge commit plus both parents, for scope below
+
+      # DOCS-ONLY SKIP (§15). The job still RUNS and reports success, so the
+      # required `ci` check resolves; only the steps gated on `code` are skipped.
+      # Never `paths-ignore` instead: a required workflow that does not run leaves
+      # its check Pending forever, and the PR can never merge.
+      #
+      # On pull_request the checkout is the merge commit, so HEAD^1 is the base
+      # tip and this is the PR's WHOLE diff, not its last commit. --no-renames
+      # lists a moved file's old path too, so src/x.js -> docs/x.md is not
+      # docs-only. The diff is captured before it is matched, so a failed diff
+      # fails the job (set -e) instead of reading as "no code", and the here-string
+      # avoids the pipe whose SIGPIPE, under pipefail, would read a match as none.
+      #
+      # NARROW THE PATTERN WHEN DOCS ARE PRODUCT. A site that renders docs/ or a
+      # root *.md into pages MUST NOT list them, or a content change merges
+      # unbuilt. A gate whose input IS markdown (a citations or secret scan) stays
+      # ungated. The pattern is shared by all three templates—check-template-parity.sh.
+      - name: Docs-only change?
+        id: scope
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+          if grep -qvE '^(docs/.*|[^/]+\.md|LICENSE|\.github/ISSUE_TEMPLATE/.*)$' <<<"$changed"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=docs-only change (§15)::build and tests skipped; the job still reports success."
+          fi
+
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: steps.scope.outputs.code == 'true'
+        with:
+          node-version-file: .nvmrc     # never a hardcoded node-version: (§15)
+          cache: npm
+
+      # READ THIS BEFORE ADOPTING: `npm ci` REQUIRES package-lock.json and fails
+      # outright without one. It is not the safe boilerplate it looks like, and
+      # it is the first step that will break.
+      #
+      # Several packages in the estate have a package.json and NO lockfile—they
+      # had no dependencies, so nothing ever generated one. Adding `eslint` as
+      # the first devDependency generates it, which means the adopting PR CREATES
+      # the lockfile as part of the change and must commit it. A repo that adds
+      # this workflow without committing a lockfile fails here on its first run.
+      #
+      # Exits non-zero if package-lock.json has drifted from package.json.
+      - run: npm ci
+        if: steps.scope.outputs.code == 'true'
+
+      # §15 gate: lint MUST run, and MUST fail when there is no lint to run.
+      # Deliberately NOT `npm run lint --if-present`: npm exits 0 when the script
+      # is absent, so that form reports a passing lint which never executed. A
+      # control that passes by not running is the defect class lint exists to
+      # catch, and a library template shipping it would recreate the gap #105
+      # closed.
+      - name: lint
+        if: steps.scope.outputs.code == 'true'
+        run: |
+          set -euo pipefail
+          if [ -n "${LINT_OPT_OUT:-}" ]; then
+            echo "::notice title=lint opted out (§15)::${LINT_OPT_OUT}"
+            exit 0
+          fi
+          if ! node -e "process.exit((require('./package.json').scripts||{}).lint?0:1)"; then
+            echo "::error title=no lint script (§15)::CI MUST run lint. Add a \"lint\" script (eslint .) plus eslint.config.js from templates/, or declare LINT_OPT_OUT with a reason on the ci job."
+            exit 1
+          fi
+          npm run lint
+
+      # §15 gate: the test suite, on the same terms and for the same reason.
+      #
+      # This is not boilerplate symmetry. A repo whose source renders HTML MUST
+      # ship the interpolated-JSON fixture (§15), and a fixture that no CI run
+      # executes is decoration—the precise failure the fixture itself exists to
+      # prevent, one level up. So a repo carrying the fixture and no test script
+      # must fail here rather than quietly skip.
+      - name: test
+        if: steps.scope.outputs.code == 'true'
+        run: |
+          set -euo pipefail
+          if [ -n "${TEST_OPT_OUT:-}" ]; then
+            echo "::notice title=tests opted out (§15)::${TEST_OPT_OUT}"
+            exit 0
+          fi
+          if ! node -e "process.exit((require('./package.json').scripts||{}).test?0:1)"; then
+            echo "::error title=no test script (§15)::A repo shipping the §15 fixture MUST run it. Add a \"test\" script, or declare TEST_OPT_OUT with a reason on the ci job."
+            exit 1
+          fi
+          npm test
+
+      # FULL tree, deliberately not --omit=dev (§15). The dev half is the build
+      # toolchain—bundler, CSS compiler, static-search indexer—and its output is
+      # what ships, so excluding it blinds the gate to the half whose compromise
+      # reaches users. --omit=dev is now a documented `## Deviations` line, not a
+      # default. npm has no per-advisory ignore (only --omit / --include /
+      # --audit-level), so an unreachable advisory is fixed with `overrides`
+      # first; pnpm repos use `pnpm audit --audit-level=high` plus
+      # auditConfig.ignoreGhsas.
+      - run: npm audit --audit-level=high
+        if: steps.scope.outputs.code == 'true'
+
+      # §15 gate: a Cloudflare top-level concern (routes, observability, vars,
+      # …) MUST NOT be silently nested inside a wrangler [table]—a TOML table
+      # has no closing delimiter, so a key that looks top-level can be
+      # absorbed into the one above it. Copy templates/check-wrangler-toplevel.py
+      # in as scripts/check-wrangler-toplevel.py; see its header for the two
+      # ways this happened in one evening and why wrangler's own dry-run
+      # warning is inconsistent and cannot be the detector. This is the
+      # template most Worker-API repos in the estate actually run (the
+      # install-and-test shape referenced in templates/ci.yml's timeout
+      # comment), so most adopters of this file are exactly the repos this
+      # gate protects.
+      #
+      # Skips cleanly when this repo has no wrangler.toml/.jsonc at its root.
+      - name: wrangler top-level config
+        if: steps.scope.outputs.code == 'true'
+        run: |
+          set -euo pipefail
+          existing=()
+          for f in wrangler.toml wrangler.jsonc; do
+            [ -f "$f" ] && existing+=("$f")
+          done
+          if [ "${#existing[@]}" -eq 0 ]; then
+            echo "::notice title=wrangler check skipped (§15)::no wrangler.toml/.jsonc at repo root"
+            exit 0
+          fi
+          python3 scripts/check-wrangler-toplevel.py "${existing[@]}"
