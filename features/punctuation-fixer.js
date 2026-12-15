@@ -27,14 +27,14 @@ function protectTokens(s, fn) {
 const spaceBefore = (t) => t.replace(/[ \t\u00A0]+([,.;:!?…])/g, '$1');
 
 // `( padded )` → `(padded)`.
-const bracketInner = (t) => t.replace(/([(\[{]) +/g, '$1').replace(/ +([)\]}])/g, '$1');
+const bracketInner = (t) => t.replace(/([([{]) +/g, '$1').replace(/ +([)\]}])/g, '$1');
 
 const spaceAfter = (t) =>
   t
     // comma/semicolon glued to a letter or opening quote/bracket (1,000 is untouched)
-    .replace(/([,;])(?=[\p{L}"'“‘(\[])/gu, '$1 ')
+    .replace(/([,;])(?=[\p{L}"'“‘([])/gu, '$1 ')
     // ! and ? glued to a letter, digit, or opening quote/bracket
-    .replace(/([!?])(?=[\p{L}\p{N}"'“‘(\[])/gu, '$1 ')
+    .replace(/([!?])(?=[\p{L}\p{N}"'“‘([])/gu, '$1 ')
     // colon glued to a letter — `note:this`; skips `::` so code like std::vector survives
     .replace(/(?<!:):(?=\p{L})/gu, ': ')
     // sentence boundary glued together: `end.Next` → `end. Next` (acronyms like U.S.A. are untouched)

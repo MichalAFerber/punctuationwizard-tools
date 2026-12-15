@@ -5,10 +5,25 @@
   "type": "module",
   "license": "MIT",
   "author": "Michal Ferber",
-  "repository": { "type": "git", "url": "https://github.com/MichalAFerber/punctuationwizard-tools.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MichalAFerber/punctuationwizard-tools.git"
+  },
   "exports": {
     "./tools": "./tools.js",
     "./features/*": "./features/*"
   },
-  "files": ["features", "tools.js"]
+  "files": [
+    "features",
+    "tools.js"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
+  }
 }

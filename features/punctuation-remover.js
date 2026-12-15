@@ -45,7 +45,7 @@ export const transforms = {
   removeQuotes: (s, opts) =>
     unshield(shield(norm(s), opts).replace(/['"‘’“”„‟‚‛«»‹›]/g, '')),
 
-  removeBracketChars: (s) => norm(s).replace(/[()\[\]{}⟨⟩〈〉《》「」『』【】〔〕]/g, ''),
+  removeBracketChars: (s) => norm(s).replace(/[()[\]{}⟨⟩〈〉《》「」『』【】〔〕]/g, ''),
 
   // Drops (asides) including the brackets; loops so nested ((cases)) unwind.
   removeParentheticals: (s) => {
