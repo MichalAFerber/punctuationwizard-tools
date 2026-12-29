@@ -5,6 +5,7 @@ The browser-local punctuation & typography tools behind
 dependency-free. Part of the wizard family alongside
 [textwizard-tools](https://github.com/MichalAFerber/textwizard-tools). Every tool
 runs entirely in the browser: no uploads, no accounts, no tracking.
+**Class A** (DS §10): open source under the MIT License.
 
 ## Tools
 
